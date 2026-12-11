@@ -15,6 +15,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 	"sigs.k8s.io/e2e-framework/klient/wait"
@@ -35,6 +36,7 @@ const (
 
 func NvidiaMonitor(awsCfg aws.Config) types.Feature {
 	var targetNode *corev1.Node
+	var injected bool
 	ec2Client := ec2.NewFromConfig(awsCfg)
 
 	return features.New("NvidiaMonitor").
@@ -78,6 +80,7 @@ func NvidiaMonitor(awsCfg aws.Config) types.Feature {
 				}
 				t.Fatal(err)
 			}
+			injected = true
 			if err := wait.For(
 				nodeConditionWaiter(ctx,
 					conditions.New(cfg.Client().Resources()), targetNode,
@@ -90,6 +93,14 @@ func NvidiaMonitor(awsCfg aws.Config) types.Feature {
 			return ctx
 		}).
 		Assess("NodeReplacement", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			var node corev1.Node
+			if err := cfg.Client().Resources().Get(ctx, targetNode.Name, "", &node); err != nil && !k8serrors.IsNotFound(err) {
+				t.Fatalf("failed to re-read node %q: %s", targetNode.Name, err)
+			} else if err == nil && !injected && acceleratedHardwareHealthy(&node, nvidiaVendor) {
+				// Health alone is not enough: an injected fault can still be
+				// unreported if the agent missed DoubleBitError's wait.
+				t.Skipf("node %q was never injected and is still healthy; no replacement needed", node.Name)
+			}
 			targetNode = replaceAcceleratedNode(ctx, t, cfg, ec2Client, targetNode, nvidiaVendor)
 			t.Logf("targetting new node %q for subsequent tests", targetNode.Name)
 			return ctx

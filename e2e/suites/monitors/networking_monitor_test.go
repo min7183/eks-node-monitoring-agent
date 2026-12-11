@@ -86,6 +86,11 @@ func TestPickLinkLocalNode(t *testing.T) {
 			wantRemain: 20 * time.Minute,
 		},
 	}
+	t.Run("no nodes picks none", func(t *testing.T) {
+		if node, _ := pickLinkLocalNode(nil, nil, now); node != nil {
+			t.Fatalf("picked %q, want none", node.Name)
+		}
+	})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			node, remain := pickLinkLocalNode(nodes, tc.events, now)

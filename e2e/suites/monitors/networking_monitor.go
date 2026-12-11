@@ -128,6 +128,9 @@ func NetworkingMonitor() types.Feature {
 				t.Fatal(err)
 			}
 			targetNode, suppressedFor = pickLinkLocalNode(nodeList.Items, events.Items, time.Now())
+			if targetNode == nil {
+				t.Fatal("no nodes in the cluster to run the test on")
+			}
 			t.Logf("targeting node %q for test", targetNode.Name)
 			if suppressedFor > 0 {
 				t.Logf("every node sent an allowance-exceeded Warning recently; the agent suppresses them on %q for another %s",
